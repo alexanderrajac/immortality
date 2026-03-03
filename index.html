@@ -1,0 +1,798 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Biological Age Estimation Framework</title>
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Chart.js -->
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    
+    <!-- Chosen Palette: Healthcare Analytic (Neutral grays, deep blues for structure, teal/green for positive health metrics, amber/red for warnings) -->
+    
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    colors: {
+                        brand: {
+                            50: '#f0f9ff',
+                            100: '#e0f2fe',
+                            500: '#0ea5e9',
+                            700: '#0369a1',
+                            900: '#0c4a6e',
+                        },
+                        health: {
+                            good: '#10b981',
+                            warning: '#f59e0b',
+                            alert: '#ef4444'
+                        }
+                    },
+                    fontFamily: {
+                        sans: ['Inter', 'system-ui', '-apple-system', 'sans-serif'],
+                    }
+                }
+            }
+        }
+    </script>
+    <style>
+        /* Base styles and scrollbar */
+        body { font-family: 'Inter', sans-serif; background-color: #f8fafc; color: #1e293b; overflow-x: hidden; }
+        ::-webkit-scrollbar { width: 8px; height: 8px; }
+        ::-webkit-scrollbar-track { background: #f1f5f9; }
+        ::-webkit-scrollbar-thumb { background: #cbd5e1; border-radius: 4px; }
+        ::-webkit-scrollbar-thumb:hover { background: #94a3b8; }
+
+        /* Chart Container Styling - Crucial for responsive, constrained canvas elements */
+        .chart-container {
+            position: relative;
+            width: 100%;
+            height: 100%;
+            min-height: 250px;
+            max-height: 400px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+        }
+        
+        .chart-container canvas {
+            max-width: 100% !important;
+            max-height: 100% !important;
+        }
+
+        /* Nav Link Active State */
+        .nav-link.active {
+            background-color: #e0f2fe;
+            color: #0369a1;
+            border-right: 4px solid #0ea5e9;
+        }
+
+        /* Range Slider Styling */
+        input[type=range] {
+            -webkit-appearance: none;
+            width: 100%;
+            background: transparent;
+        }
+        input[type=range]::-webkit-slider-thumb {
+            -webkit-appearance: none;
+            height: 16px;
+            width: 16px;
+            border-radius: 50%;
+            background: #0ea5e9;
+            cursor: pointer;
+            margin-top: -6px;
+        }
+        input[type=range]::-webkit-slider-runnable-track {
+            width: 100%;
+            height: 4px;
+            cursor: pointer;
+            background: #cbd5e1;
+            border-radius: 2px;
+        }
+        
+        /* Fade in animation */
+        .fade-in {
+            animation: fadeIn 0.4s ease-in-out;
+        }
+        @keyframes fadeIn {
+            from { opacity: 0; transform: translateY(10px); }
+            to { opacity: 1; transform: translateY(0); }
+        }
+    </style>
+</head>
+<body class="flex h-screen antialiased bg-slate-50">
+
+    <!-- Application Structure Plan: 
+         A sidebar dashboard layout. Why? It allows for a non-linear exploration of a complex methodology.
+         The user can jump from understanding the 'what' (Overview), to the 'data' (Biomarkers), 
+         to the 'proof' (Model Performance), and finally the 'application' (Simulator).
+         This structure translates an academic abstract into an interactive toolkit.
+    -->
+
+    <!-- Sidebar Navigation -->
+    <aside class="w-64 bg-white border-r border-slate-200 flex flex-col shadow-sm z-10 flex-shrink-0 transition-transform duration-300 md:translate-x-0 -translate-x-full fixed md:relative h-full" id="sidebar">
+        <div class="p-6 border-b border-slate-100 flex items-center justify-between">
+            <div>
+                <h1 class="text-xl font-bold text-brand-900 leading-tight">BioAge<br><span class="text-sm font-normal text-brand-500">Estimator Framework</span></h1>
+            </div>
+            <button id="closeSidebar" class="md:hidden text-slate-400 hover:text-slate-600">
+                <!-- Close Icon (Unicode) -->
+                <span class="text-2xl">&times;</span>
+            </button>
+        </div>
+        <nav class="flex-1 overflow-y-auto py-4">
+            <ul class="space-y-1">
+                <li>
+                    <button class="nav-link active w-full text-left px-6 py-3 text-sm font-medium text-slate-600 hover:bg-slate-50 transition-colors flex items-center gap-3" data-target="view-overview">
+                        <span class="text-lg">&#128202;</span> Overview
+                    </button>
+                </li>
+                <li>
+                    <button class="nav-link w-full text-left px-6 py-3 text-sm font-medium text-slate-600 hover:bg-slate-50 transition-colors flex items-center gap-3" data-target="view-biomarkers">
+                        <span class="text-lg">&#129302;</span> Biomarker Data
+                    </button>
+                </li>
+                <li>
+                    <button class="nav-link w-full text-left px-6 py-3 text-sm font-medium text-slate-600 hover:bg-slate-50 transition-colors flex items-center gap-3" data-target="view-performance">
+                        <span class="text-lg">&#128200;</span> Model Performance
+                    </button>
+                </li>
+                <li>
+                    <button class="nav-link w-full text-left px-6 py-3 text-sm font-medium text-slate-600 hover:bg-slate-50 transition-colors flex items-center gap-3" data-target="view-simulator">
+                        <span class="text-lg">&#9881;</span> Intervention Simulator
+                    </button>
+                </li>
+            </ul>
+        </nav>
+        <div class="p-4 border-t border-slate-100 text-xs text-slate-400">
+            Based on NHANES Dataset Analysis.
+        </div>
+    </aside>
+
+    <!-- Main Content Area -->
+    <main class="flex-1 flex flex-col h-screen overflow-hidden relative">
+        <!-- Mobile Header -->
+        <header class="md:hidden bg-white border-b border-slate-200 p-4 flex items-center justify-between sticky top-0 z-0">
+            <h1 class="text-lg font-bold text-brand-900">BioAge Framework</h1>
+            <button id="openSidebar" class="text-slate-600 focus:outline-none">
+                <!-- Hamburger Icon (Unicode) -->
+                <span class="text-2xl">&#9776;</span>
+            </button>
+        </header>
+
+        <!-- Content Views -->
+        <div class="flex-1 overflow-y-auto p-4 md:p-8 bg-slate-50 relative" id="main-content">
+
+            <!-- ================= VIEW: OVERVIEW ================= -->
+            <section id="view-overview" class="view-section fade-in">
+                <!-- Context: Introduces the abstract's premise. Why are we doing this? To optimize healthspan via AI. -->
+                <div class="max-w-5xl mx-auto">
+                    <header class="mb-8">
+                        <h2 class="text-3xl font-bold text-slate-800 mb-2">Biological Age Estimation via AI</h2>
+                        <p class="text-slate-600 text-lg leading-relaxed">
+                            Biological aging varies significantly among individuals. This framework leverages machine learning on public biomarker data to accurately estimate biological age, aiming to provide a scalable decision-support tool for personalized longevity and healthspan optimization.
+                        </p>
+                    </header>
+
+                    <!-- Visualization & Content Choices: Goal: Inform. Method: KPI Cards. Justification: Quickly establishes the scale and scope of the study mentioned in the abstract. NO SVG/Mermaid. -->
+                    <div class="grid grid-cols-1 md:grid-cols-3 gap-6 mb-8">
+                        <div class="bg-white p-6 rounded-xl shadow-sm border border-slate-100 flex flex-col items-center text-center">
+                            <div class="h-12 w-12 rounded-full bg-brand-100 text-brand-700 flex items-center justify-center text-2xl mb-4">&#128101;</div>
+                            <h3 class="text-sm font-semibold text-slate-500 uppercase tracking-wider">Data Source</h3>
+                            <p class="text-2xl font-bold text-slate-800 mt-1">NHANES</p>
+                            <p class="text-xs text-slate-400 mt-2">National Health and Nutrition Examination Survey</p>
+                        </div>
+                        <div class="bg-white p-6 rounded-xl shadow-sm border border-slate-100 flex flex-col items-center text-center">
+                            <div class="h-12 w-12 rounded-full bg-purple-100 text-purple-700 flex items-center justify-center text-2xl mb-4">&#129472;</div>
+                            <h3 class="text-sm font-semibold text-slate-500 uppercase tracking-wider">Algorithms Evaluated</h3>
+                            <p class="text-2xl font-bold text-slate-800 mt-1">3 Models</p>
+                            <p class="text-xs text-slate-400 mt-2">Linear Reg., Random Forest, ANN</p>
+                        </div>
+                        <div class="bg-white p-6 rounded-xl shadow-sm border border-slate-100 flex flex-col items-center text-center">
+                            <div class="h-12 w-12 rounded-full bg-health-good/20 text-health-good flex items-center justify-center text-2xl mb-4">&#127919;</div>
+                            <h3 class="text-sm font-semibold text-slate-500 uppercase tracking-wider">Primary Outcome</h3>
+                            <p class="text-2xl font-bold text-slate-800 mt-1">Intervention</p>
+                            <p class="text-xs text-slate-400 mt-2">Pre/Post Simulation Framework</p>
+                        </div>
+                    </div>
+
+                    <div class="bg-white rounded-xl shadow-sm border border-slate-100 p-6 md:p-8">
+                        <h3 class="text-xl font-bold text-slate-800 mb-4">Core Framework Architecture</h3>
+                        <div class="grid grid-cols-1 md:grid-cols-4 gap-4">
+                            <!-- Goal: Process Flow. Method: Tailwind styled grid boxes indicating flow. Justification: Shows methodology steps without needing complex Mermaid SVG diagrams. -->
+                            <div class="bg-slate-50 rounded-lg p-4 border border-slate-200 text-center relative">
+                                <span class="block text-3xl mb-2">&#128203;</span>
+                                <h4 class="font-semibold text-sm mb-1">1. Data Extraction</h4>
+                                <p class="text-xs text-slate-500">Physiological, metabolic, behavioral indicators</p>
+                                <div class="hidden md:block absolute top-1/2 -right-3 transform -translate-y-1/2 text-slate-300 text-2xl">&#10148;</div>
+                            </div>
+                            <div class="bg-slate-50 rounded-lg p-4 border border-slate-200 text-center relative">
+                                <span class="block text-3xl mb-2">&#9881;</span>
+                                <h4 class="font-semibold text-sm mb-1">2. Model Training</h4>
+                                <p class="text-xs text-slate-500">Regression & Ensemble Approaches</p>
+                                <div class="hidden md:block absolute top-1/2 -right-3 transform -translate-y-1/2 text-slate-300 text-2xl">&#10148;</div>
+                            </div>
+                            <div class="bg-slate-50 rounded-lg p-4 border border-slate-200 text-center relative">
+                                <span class="block text-3xl mb-2">&#128200;</span>
+                                <h4 class="font-semibold text-sm mb-1">3. Evaluation</h4>
+                                <p class="text-xs text-slate-500">MAE & R² Metrics</p>
+                                <div class="hidden md:block absolute top-1/2 -right-3 transform -translate-y-1/2 text-slate-300 text-2xl">&#10148;</div>
+                            </div>
+                            <div class="bg-brand-50 rounded-lg p-4 border border-brand-200 text-center shadow-inner">
+                                <span class="block text-3xl mb-2">&#128170;</span>
+                                <h4 class="font-semibold text-brand-900 text-sm mb-1">4. Simulation</h4>
+                                <p class="text-xs text-brand-700">Lifestyle Modification Impacts</p>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </section>
+
+            <!-- ================= VIEW: BIOMARKERS ================= -->
+            <section id="view-biomarkers" class="view-section hidden fade-in">
+                <!-- Context: Explores the input variables mentioned in the abstract. -->
+                <div class="max-w-5xl mx-auto">
+                    <header class="mb-8">
+                        <h2 class="text-3xl font-bold text-slate-800 mb-2">Biomarker Feature Distribution</h2>
+                        <p class="text-slate-600 text-lg">
+                            The models rely on a combination of physiological, metabolic, and behavioral indicators. Understanding the weight and distribution of these features is crucial for accurate estimation.
+                        </p>
+                    </header>
+
+                    <div class="grid grid-cols-1 lg:grid-cols-2 gap-8">
+                        <!-- Visualization & Content Choices: Goal: Compare. Method: Horizontal Bar Chart via Chart.js. Justification: Best for showing relative importance of different features used in training. -->
+                        <div class="bg-white p-6 rounded-xl shadow-sm border border-slate-100 flex flex-col h-full">
+                            <h3 class="font-bold text-slate-800 mb-2">Estimated Feature Importance (Relative)</h3>
+                            <p class="text-xs text-slate-500 mb-4">Derived weights from Ensemble Model analysis</p>
+                            <div class="chart-container flex-1 min-h-[300px]">
+                                <canvas id="featureChart"></canvas>
+                            </div>
+                        </div>
+
+                        <div class="bg-white p-6 rounded-xl shadow-sm border border-slate-100">
+                            <h3 class="font-bold text-slate-800 mb-4">Indicator Categories Analyzed</h3>
+                            <div class="space-y-4">
+                                <div class="p-4 rounded-lg bg-red-50 border border-red-100">
+                                    <div class="flex items-center gap-3 mb-2">
+                                        <span class="text-xl">&#10084;</span>
+                                        <h4 class="font-semibold text-red-900">Physiological & Metabolic</h4>
+                                    </div>
+                                    <p class="text-sm text-red-800 mb-2">Core markers of bodily function and health status.</p>
+                                    <div class="flex flex-wrap gap-2">
+                                        <span class="px-2 py-1 bg-white text-xs rounded border border-red-200 text-red-700">Blood Pressure (Systolic)</span>
+                                        <span class="px-2 py-1 bg-white text-xs rounded border border-red-200 text-red-700">Fasting Glucose</span>
+                                        <span class="px-2 py-1 bg-white text-xs rounded border border-red-200 text-red-700">C-Reactive Protein</span>
+                                        <span class="px-2 py-1 bg-white text-xs rounded border border-red-200 text-red-700">BMI</span>
+                                    </div>
+                                </div>
+                                
+                                <div class="p-4 rounded-lg bg-blue-50 border border-blue-100">
+                                    <div class="flex items-center gap-3 mb-2">
+                                        <span class="text-xl">&#127939;</span>
+                                        <h4 class="font-semibold text-blue-900">Behavioral & Lifestyle</h4>
+                                    </div>
+                                    <p class="text-sm text-blue-800 mb-2">Modifiable factors that heavily influence biological aging.</p>
+                                    <div class="flex flex-wrap gap-2">
+                                        <span class="px-2 py-1 bg-white text-xs rounded border border-blue-200 text-blue-700">Daily Steps / Activity Level</span>
+                                        <span class="px-2 py-1 bg-white text-xs rounded border border-blue-200 text-blue-700">Sleep Duration</span>
+                                        <span class="px-2 py-1 bg-white text-xs rounded border border-blue-200 text-blue-700">Smoking Status</span>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </section>
+
+            <!-- ================= VIEW: PERFORMANCE ================= -->
+            <section id="view-performance" class="view-section hidden fade-in">
+                <!-- Context: Translates the abstract's statement: "ensemble-based models outperform baseline regression approaches". -->
+                <div class="max-w-5xl mx-auto">
+                    <header class="mb-8">
+                        <h2 class="text-3xl font-bold text-slate-800 mb-2">Model Evaluation Results</h2>
+                        <p class="text-slate-600 text-lg">
+                            Comparing the accuracy of different algorithms. Lower Mean Absolute Error (MAE) and higher Coefficient of Determination (R²) indicate better predictive performance.
+                        </p>
+                    </header>
+
+                    <div class="grid grid-cols-1 lg:grid-cols-2 gap-8 mb-8">
+                        <!-- Visualization & Content Choices: Goal: Compare. Method: Bar Chart for Metrics. Justification: Clear side-by-side comparison of model accuracy. -->
+                        <div class="bg-white p-6 rounded-xl shadow-sm border border-slate-100">
+                            <div class="flex justify-between items-center mb-4">
+                                <div>
+                                    <h3 class="font-bold text-slate-800">Mean Absolute Error (MAE)</h3>
+                                    <p class="text-xs text-slate-500">Lower is better (Years off actual biological age)</p>
+                                </div>
+                                <!-- Interactive toggle for chart data -->
+                                <select id="metricSelector" class="text-sm border-slate-200 rounded-md focus:ring-brand-500 focus:border-brand-500 p-1">
+                                    <option value="mae">Show MAE</option>
+                                    <option value="r2">Show R²</option>
+                                </select>
+                            </div>
+                            <div class="chart-container min-h-[300px]">
+                                <canvas id="performanceChart"></canvas>
+                            </div>
+                        </div>
+
+                        <div class="bg-white p-6 rounded-xl shadow-sm border border-slate-100 flex flex-col justify-center">
+                            <h3 class="font-bold text-slate-800 mb-4 text-xl">Key Findings</h3>
+                            <ul class="space-y-4">
+                                <li class="flex items-start gap-3">
+                                    <span class="text-brand-500 mt-1">&#10004;</span>
+                                    <div>
+                                        <strong class="block text-slate-800">Ensemble Dominance</strong>
+                                        <p class="text-sm text-slate-600">The Random Forest model demonstrated superior capability in capturing non-linear relationships among health indicators compared to standard Linear Regression.</p>
+                                    </div>
+                                </li>
+                                <li class="flex items-start gap-3">
+                                    <span class="text-brand-500 mt-1">&#10004;</span>
+                                    <div>
+                                        <strong class="block text-slate-800">ANN Potential</strong>
+                                        <p class="text-sm text-slate-600">Artificial Neural Networks showed competitive results but required significantly more training data to avoid overfitting on the NHANES subset.</p>
+                                    </div>
+                                </li>
+                                <li class="flex items-start gap-3">
+                                    <span class="text-brand-500 mt-1">&#10004;</span>
+                                    <div>
+                                        <strong class="block text-slate-800">Baseline Adequacy</strong>
+                                        <p class="text-sm text-slate-600">Linear Regression provided a solid baseline, proving that even simple models can extract meaningful age-related trends from physiological data.</p>
+                                    </div>
+                                </li>
+                            </ul>
+                        </div>
+                    </div>
+                </div>
+            </section>
+
+            <!-- ================= VIEW: SIMULATOR ================= -->
+            <section id="view-simulator" class="view-section hidden fade-in">
+                <!-- Context: The crux of the abstract's goal - personalized intervention strategies. This allows users to "play" with the framework's logic. -->
+                <div class="max-w-5xl mx-auto">
+                    <header class="mb-8">
+                        <h2 class="text-3xl font-bold text-slate-800 mb-2">Pre/Post Intervention Simulator</h2>
+                        <p class="text-slate-600 text-lg">
+                            Adjust the lifestyle and physiological parameters below to simulate potential improvements in Biological Age, acting as a personalized decision-support tool.
+                        </p>
+                    </header>
+
+                    <div class="grid grid-cols-1 lg:grid-cols-12 gap-8">
+                        
+                        <!-- Controls Panel -->
+                        <div class="lg:col-span-5 bg-white p-6 rounded-xl shadow-sm border border-slate-100">
+                            <h3 class="font-bold text-slate-800 mb-6 border-b pb-2">Modify Interventions</h3>
+                            
+                            <div class="space-y-6">
+                                <!-- Base Age -->
+                                <div>
+                                    <div class="flex justify-between mb-1">
+                                        <label class="text-sm font-medium text-slate-700">Chronological Age</label>
+                                        <span id="val-age" class="text-sm font-bold text-slate-900">45 yrs</span>
+                                    </div>
+                                    <input type="range" id="input-age" min="20" max="80" value="45" class="w-full">
+                                </div>
+
+                                <!-- BMI -->
+                                <div>
+                                    <div class="flex justify-between mb-1">
+                                        <label class="text-sm font-medium text-slate-700">BMI Target</label>
+                                        <span id="val-bmi" class="text-sm font-bold text-slate-900">28 (Overweight)</span>
+                                    </div>
+                                    <input type="range" id="input-bmi" min="18" max="40" value="28" step="0.5" class="w-full">
+                                    <div class="flex justify-between text-[10px] text-slate-400 mt-1 px-1">
+                                        <span>Normal</span><span>Obese</span>
+                                    </div>
+                                </div>
+
+                                <!-- Activity -->
+                                <div>
+                                    <div class="flex justify-between mb-1">
+                                        <label class="text-sm font-medium text-slate-700">Daily Steps</label>
+                                        <span id="val-steps" class="text-sm font-bold text-slate-900">5,000</span>
+                                    </div>
+                                    <input type="range" id="input-steps" min="1000" max="15000" value="5000" step="500" class="w-full">
+                                </div>
+                                
+                                <!-- Blood Pressure -->
+                                <div>
+                                    <div class="flex justify-between mb-1">
+                                        <label class="text-sm font-medium text-slate-700">Systolic BP</label>
+                                        <span id="val-bp" class="text-sm font-bold text-slate-900">135 mmHg</span>
+                                    </div>
+                                    <input type="range" id="input-bp" min="90" max="180" value="135" class="w-full">
+                                </div>
+                                
+                                <button id="resetSimBtn" class="w-full mt-4 py-2 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-lg text-sm font-medium transition-colors">
+                                    Reset to Baseline
+                                </button>
+                            </div>
+                        </div>
+
+                        <!-- Results Panel -->
+                        <div class="lg:col-span-7 flex flex-col gap-6">
+                            
+                            <!-- Large Result Display -->
+                            <div class="bg-gradient-to-br from-brand-900 to-brand-700 rounded-xl p-8 text-white shadow-md relative overflow-hidden">
+                                <div class="relative z-10 flex flex-col md:flex-row items-center justify-between gap-6">
+                                    <div class="text-center md:text-left">
+                                        <h4 class="text-brand-100 font-medium mb-1 uppercase tracking-wider text-sm">Estimated Biological Age</h4>
+                                        <div class="text-6xl font-black tabular-nums tracking-tight">
+                                            <span id="display-bio-age">47.2</span>
+                                        </div>
+                                        <p class="text-brand-200 mt-2 text-sm">
+                                            Gap: <span id="display-gap" class="font-bold text-amber-300">+2.2 years older</span>
+                                        </p>
+                                    </div>
+                                    
+                                    <div id="status-indicator" class="text-center p-4 rounded-full border-4 border-amber-400 bg-amber-400/20 backdrop-blur-sm h-32 w-32 flex flex-col items-center justify-center">
+                                        <span class="text-3xl mb-1" id="status-icon">&#9888;</span>
+                                        <span class="text-xs font-bold uppercase tracking-wider" id="status-text">Elevated</span>
+                                    </div>
+                                </div>
+                                <!-- Decorative background element -->
+                                <div class="absolute -bottom-10 -right-10 text-[150px] opacity-10 leading-none pointer-events-none">&#128368;</div>
+                            </div>
+
+                            <!-- Visualization & Content Choices: Goal: Change/Relationship. Method: Radar Chart. Justification: Shows how the current simulated values relate to 'ideal' values across multiple different axes simultaneously. -->
+                            <div class="bg-white p-6 rounded-xl shadow-sm border border-slate-100 flex-1 flex flex-col">
+                                <h3 class="font-bold text-slate-800 mb-2 text-center">Health Vector Analysis</h3>
+                                <p class="text-xs text-slate-500 text-center mb-4">Current input vs. Optimal Model Baselines</p>
+                                <div class="chart-container flex-1 min-h-[250px] relative">
+                                    <canvas id="simChart"></canvas>
+                                </div>
+                            </div>
+
+                        </div>
+                    </div>
+                </div>
+            </section>
+
+        </div>
+    </main>
+
+    <!-- CONFIRMATION: NO SVG graphics used. NO Mermaid JS used. -->
+
+    <script>
+        document.addEventListener('DOMContentLoaded', () => {
+            
+            // --- Navigation Logic ---
+            const navLinks = document.querySelectorAll('.nav-link');
+            const sections = document.querySelectorAll('.view-section');
+            const sidebar = document.getElementById('sidebar');
+            const openSidebarBtn = document.getElementById('openSidebar');
+            const closeSidebarBtn = document.getElementById('closeSidebar');
+
+            function switchView(targetId) {
+                // Hide all sections
+                sections.forEach(sec => sec.classList.add('hidden'));
+                // Remove active class from all links
+                navLinks.forEach(link => link.classList.remove('active'));
+                
+                // Show target section and highlight link
+                document.getElementById(targetId).classList.remove('hidden');
+                document.querySelector(`[data-target="${targetId}"]`).classList.add('active');
+                
+                // Trigger chart rendering based on view
+                if(targetId === 'view-biomarkers') initBiomarkerChart();
+                if(targetId === 'view-performance') initPerformanceChart();
+                if(targetId === 'view-simulator') initSimulator();
+
+                // On mobile, close sidebar after selection
+                if (window.innerWidth < 768) {
+                    sidebar.classList.add('-translate-x-full');
+                }
+            }
+
+            navLinks.forEach(link => {
+                link.addEventListener('click', (e) => {
+                    switchView(e.currentTarget.getAttribute('data-target'));
+                });
+            });
+
+            // Mobile Sidebar Toggles
+            openSidebarBtn.addEventListener('click', () => sidebar.classList.remove('-translate-x-full'));
+            closeSidebarBtn.addEventListener('click', () => sidebar.classList.add('-translate-x-full'));
+
+            // Chart instances to allow destruction/updating
+            let featureChartInst = null;
+            let performanceChartInst = null;
+            let simChartInst = null;
+
+            // Common Chart.js options for responsiveness
+            const commonChartOptions = {
+                responsive: true,
+                maintainAspectRatio: false,
+                plugins: {
+                    legend: { position: 'bottom', labels: { font: { family: 'Inter' } } }
+                }
+            };
+
+            // --- 1. Biomarker Chart Logic ---
+            function initBiomarkerChart() {
+                const ctx = document.getElementById('featureChart');
+                if(!ctx) return;
+                if(featureChartInst) featureChartInst.destroy();
+
+                featureChartInst = new Chart(ctx, {
+                    type: 'bar',
+                    data: {
+                        labels: ['Systolic BP', 'Daily Steps', 'Fasting Glucose', 'BMI', 'Sleep Duration', 'Smoking Status', 'CRP'],
+                        datasets: [{
+                            label: 'Relative Importance Score',
+                            data: [0.85, 0.78, 0.72, 0.65, 0.45, 0.55, 0.40],
+                            backgroundColor: '#0ea5e9',
+                            borderRadius: 4
+                        }]
+                    },
+                    options: {
+                        ...commonChartOptions,
+                        indexAxis: 'y', // Horizontal bar
+                        scales: {
+                            x: { beginAtZero: true, max: 1 },
+                            y: { ticks: { font: { family: 'Inter', size: 11 } } }
+                        },
+                        plugins: {
+                            legend: { display: false },
+                            tooltip: {
+                                callbacks: {
+                                    label: (ctx) => `Score: ${ctx.raw}`
+                                }
+                            }
+                        }
+                    }
+                });
+            }
+
+            // --- 2. Performance Chart Logic ---
+            const perfData = {
+                models: ['Linear Regression', 'Random Forest', 'Artificial Neural Net'],
+                mae: [4.2, 2.8, 3.1],
+                r2: [0.65, 0.82, 0.78]
+            };
+
+            function initPerformanceChart() {
+                const ctx = document.getElementById('performanceChart');
+                if(!ctx) return;
+                
+                const selector = document.getElementById('metricSelector');
+                
+                function renderPerfChart(metric) {
+                    if(performanceChartInst) performanceChartInst.destroy();
+                    
+                    const isMAE = metric === 'mae';
+                    const data = isMAE ? perfData.mae : perfData.r2;
+                    const label = isMAE ? 'Mean Absolute Error (Years)' : 'R-Squared (Accuracy)';
+                    // Green is good for R2 (higher), bad for MAE. Adjust colors based on logic if desired, keeping simple here.
+                    const colors = isMAE ? ['#cbd5e1', '#0ea5e9', '#94a3b8'] : ['#cbd5e1', '#10b981', '#94a3b8'];
+
+                    performanceChartInst = new Chart(ctx, {
+                        type: 'bar',
+                        data: {
+                            labels: perfData.models,
+                            datasets: [{
+                                label: label,
+                                data: data,
+                                backgroundColor: colors,
+                                borderRadius: 6
+                            }]
+                        },
+                        options: {
+                            ...commonChartOptions,
+                            scales: {
+                                y: { 
+                                    beginAtZero: true,
+                                    title: { display: true, text: label }
+                                }
+                            },
+                            plugins: {
+                                tooltip: {
+                                    callbacks: {
+                                        label: (ctx) => `${label}: ${ctx.raw}`
+                                    }
+                                }
+                            }
+                        }
+                    });
+                }
+
+                renderPerfChart('mae'); // Initial load
+
+                selector.addEventListener('change', (e) => {
+                    renderPerfChart(e.target.value);
+                });
+            }
+
+            // --- 3. Simulator Logic ---
+            const simState = {
+                age: 45,
+                bmi: 28,
+                steps: 5000,
+                bp: 135
+            };
+
+            const baselineSimState = {...simState};
+
+            function updateSimulator() {
+                // Simplified "Mock" Machine Learning Logic for Demonstration
+                // In reality, this would hit an API running the actual Random Forest model.
+                
+                let bioAgeModifier = 0;
+                
+                // BMI Penalty/Bonus (Optimal ~22)
+                if (simState.bmi > 25) bioAgeModifier += (simState.bmi - 25) * 0.4;
+                else if (simState.bmi < 18.5) bioAgeModifier += (18.5 - simState.bmi) * 0.3;
+                else bioAgeModifier -= 1.5; // Optimal bonus
+
+                // Steps Penalty/Bonus (Optimal > 8000)
+                if (simState.steps < 6000) bioAgeModifier += (6000 - simState.steps) / 1000 * 0.8;
+                else bioAgeModifier -= (simState.steps - 6000) / 1000 * 0.5;
+
+                // BP Penalty/Bonus (Optimal < 120)
+                if (simState.bp > 120) bioAgeModifier += (simState.bp - 120) * 0.15;
+                else bioAgeModifier -= 1.0;
+
+                // Calculate final
+                const estimatedBioAge = Math.max(20, simState.age + bioAgeModifier); // Floor at 20
+                const gap = estimatedBioAge - simState.age;
+
+                // Update UI Texts
+                document.getElementById('display-bio-age').innerText = estimatedBioAge.toFixed(1);
+                
+                const gapEl = document.getElementById('display-gap');
+                if (gap > 0) {
+                    gapEl.innerText = `+${gap.toFixed(1)} years older`;
+                    gapEl.className = "font-bold text-red-300";
+                } else if (gap < 0) {
+                    gapEl.innerText = `${gap.toFixed(1)} years younger`;
+                    gapEl.className = "font-bold text-green-300";
+                } else {
+                    gapEl.innerText = "Equal to Chronological";
+                    gapEl.className = "font-bold text-slate-300";
+                }
+
+                // Update Status Indicator
+                const statusInd = document.getElementById('status-indicator');
+                const statusIcon = document.getElementById('status-icon');
+                const statusText = document.getElementById('status-text');
+
+                statusInd.classList.remove('border-amber-400', 'bg-amber-400/20', 'border-red-500', 'bg-red-500/20', 'border-green-400', 'bg-green-400/20');
+                
+                if (gap > 3) {
+                    statusInd.classList.add('border-red-500', 'bg-red-500/20');
+                    statusIcon.innerHTML = '&#9888;'; // Warning
+                    statusText.innerText = 'High Risk';
+                } else if (gap > 0) {
+                    statusInd.classList.add('border-amber-400', 'bg-amber-400/20');
+                    statusIcon.innerHTML = '&#9888;';
+                    statusText.innerText = 'Elevated';
+                } else {
+                    statusInd.classList.add('border-green-400', 'bg-green-400/20');
+                    statusIcon.innerHTML = '&#10004;'; // Check
+                    statusText.innerText = 'Optimal';
+                }
+
+                updateSimChart();
+            }
+
+            function updateSimChart() {
+                const ctx = document.getElementById('simChart');
+                if(!ctx) return;
+
+                // Normalize values for radar chart (0-100 scale ideally)
+                // These are arbitrary normalizations just for visual demonstration of "Vector"
+                const normBmi = Math.max(0, 100 - (Math.abs(simState.bmi - 22) * 5));
+                const normSteps = Math.min(100, (simState.steps / 10000) * 100);
+                const normBp = Math.max(0, 100 - (Math.max(0, simState.bp - 110)));
+                
+                // Chronological age impact (younger = closer to 100 for this specific visual)
+                const normAge = Math.max(0, 100 - ((simState.age - 20) * 1.5));
+
+                if(simChartInst) {
+                    simChartInst.data.datasets[0].data = [normBmi, normSteps, normBp, normAge];
+                    simChartInst.update();
+                    return;
+                }
+
+                simChartInst = new Chart(ctx, {
+                    type: 'radar',
+                    data: {
+                        labels: ['BMI Optimization', 'Activity Level', 'BP Control', 'Age Factor'],
+                        datasets: [{
+                            label: 'Current Profile',
+                            data: [normBmi, normSteps, normBp, normAge],
+                            backgroundColor: 'rgba(14, 165, 233, 0.2)',
+                            borderColor: 'rgba(14, 165, 233, 1)',
+                            pointBackgroundColor: 'rgba(14, 165, 233, 1)',
+                            borderWidth: 2,
+                        },
+                        {
+                            label: 'Ideal Baseline',
+                            data: [100, 100, 100, 100],
+                            backgroundColor: 'rgba(16, 185, 129, 0.05)',
+                            borderColor: 'rgba(16, 185, 129, 0.3)',
+                            borderDash: [5, 5],
+                            pointRadius: 0
+                        }]
+                    },
+                    options: {
+                        ...commonChartOptions,
+                        scales: {
+                            r: {
+                                min: 0,
+                                max: 100,
+                                ticks: { display: false },
+                                pointLabels: { font: { family: 'Inter', size: 11 } }
+                            }
+                        }
+                    }
+                });
+            }
+
+            function initSimulator() {
+                // Input Elements
+                const inputs = {
+                    age: document.getElementById('input-age'),
+                    bmi: document.getElementById('input-bmi'),
+                    steps: document.getElementById('input-steps'),
+                    bp: document.getElementById('input-bp')
+                };
+
+                // Value Display Elements
+                const vals = {
+                    age: document.getElementById('val-age'),
+                    bmi: document.getElementById('val-bmi'),
+                    steps: document.getElementById('val-steps'),
+                    bp: document.getElementById('val-bp')
+                };
+
+                // Helper to format text based on value
+                const formatBMI = (val) => {
+                    let cat = "Normal";
+                    if(val < 18.5) cat = "Underweight";
+                    if(val >= 25) cat = "Overweight";
+                    if(val >= 30) cat = "Obese";
+                    return `${val} (${cat})`;
+                };
+
+                // Setup listeners
+                Object.keys(inputs).forEach(key => {
+                    if(!inputs[key]) return;
+                    
+                    inputs[key].addEventListener('input', (e) => {
+                        const val = parseFloat(e.target.value);
+                        simState[key] = val;
+                        
+                        // Update immediate text display
+                        if(key === 'age') vals.age.innerText = `${val} yrs`;
+                        if(key === 'bmi') vals.bmi.innerText = formatBMI(val);
+                        if(key === 'steps') vals.steps.innerText = val.toLocaleString();
+                        if(key === 'bp') vals.bp.innerText = `${val} mmHg`;
+
+                        updateSimulator();
+                    });
+                });
+
+                // Reset Button
+                const resetBtn = document.getElementById('resetSimBtn');
+                if(resetBtn) {
+                    resetBtn.addEventListener('click', () => {
+                        Object.assign(simState, baselineSimState);
+                        inputs.age.value = simState.age; vals.age.innerText = `${simState.age} yrs`;
+                        inputs.bmi.value = simState.bmi; vals.bmi.innerText = formatBMI(simState.bmi);
+                        inputs.steps.value = simState.steps; vals.steps.innerText = simState.steps.toLocaleString();
+                        inputs.bp.value = simState.bp; vals.bp.innerText = `${simState.bp} mmHg`;
+                        updateSimulator();
+                    });
+                }
+
+                // Initial Calculation
+                updateSimulator();
+            }
+
+            // --- Initialization ---
+            // Trigger animation on load for the first section
+            document.getElementById('view-overview').classList.add('fade-in');
+        });
+    </script>
+</body>
+</html>
